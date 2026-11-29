@@ -3,136 +3,354 @@ import WidgetKit
 
 struct ContentView: View {
 
-    @State private var count = SharedStore.count
-    @State private var appGroupOK = SharedStore.isAppGroupAvailable
-    @State private var lastSaveOK = true
-    @State private var fileStamp = "--:--:--"
-    @State private var pingStamp = "未收到"
+    @Environment(\.scenePhase) private var scenePhase
+
+    @State private var items: [TodoItem] = []
+    @State private var draft: String = ""
+    @State private var showCompleted: Bool = true
+    @State private var pendingUndo: (item: TodoItem, index: Int)?
+    @State private var undoWork: DispatchWorkItem?
+
+    @FocusState private var inputFocused: Bool
+
+    private let hPadding: CGFloat = 20
+
+    // MARK: - 派生数据
+
+    private var activeItems: [TodoItem] {
+        items.filter { !$0.done }.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    private var doneItems: [TodoItem] {
+        items.filter { $0.done }.sorted { ($0.doneAt ?? 0) > ($1.doneAt ?? 0) }
+    }
+
+    private var canAdd: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
-        NavigationView {
-            VStack(spacing: 22) {
+        VStack(spacing: 0) {
+            header
 
-                Text("\(count)")
-                    .font(.system(size: 88, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundColor(.blue)
-                    .animation(.easeOut(duration: 0.15), value: count)
+            if items.isEmpty {
+                emptyState
+            } else {
+                list
+            }
 
-                HStack(spacing: 28) {
-                    circleButton("minus.circle.fill", label: "减一") { update(count - 1) }
-                    circleButton("plus.circle.fill", label: "加一") { update(count + 1) }
-                }
+            composer
+        }
+        .background(Theme.page.ignoresSafeArea())
+        .overlay(alignment: .bottom) { undoBar }
+        .onAppear(perform: reload)
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { reload() }
+        }
+    }
 
-                Button {
-                    save(count)
-                } label: {
-                    Label("写入并刷新小组件", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.footnote.weight(.medium))
-                }
+    // MARK: - 顶部
 
-                // ---- 自检面板 ----
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("自检 · v3")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(.secondary)
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(dateString)
+                .font(.system(size: 12, weight: .medium))
+                .tracking(0.3)
+                .foregroundColor(.secondary)
 
-                    statusRow(ok: appGroupOK, okText: "App Group 容器可用", failText: "App Group 容器不可用")
-                    statusRow(ok: lastSaveOK, okText: "共享文件写入成功", failText: "共享文件写入失败")
-
-                    HStack(spacing: 7) {
-                        Circle()
-                            .fill(pingStamp == "未收到" ? Color.orange : Color.green)
-                            .frame(width: 8, height: 8)
-                        Text("小组件心跳：\(pingStamp)")
-                            .font(.footnote.weight(.medium))
-                            .foregroundColor(pingStamp == "未收到" ? .orange : .green)
-                    }
-
-                    Text("数据文件时间：\(fileStamp)")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(UIColor.secondarySystemBackground))
-                .cornerRadius(12)
-                .padding(.horizontal, 20)
-
-                Text("「小组件心跳」有值 = 小组件能写进同一个容器。\n若一直是「未收到」，说明小组件要么没跑起来，要么用的是别的容器。")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 26)
+            HStack(alignment: .firstTextBaseline) {
+                Text("待办")
+                    .font(.system(size: 34, weight: .bold))
+                    .tracking(-0.6)
 
                 Spacer()
+
+                if !activeItems.isEmpty {
+                    Text("\(activeItems.count) 项")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
             }
-            .padding(.top, 16)
-            .navigationTitle("链路自检")
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear(perform: refresh)
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-                refresh()
+        }
+        .padding(.horizontal, hPadding)
+        .padding(.top, 10)
+        .padding(.bottom, 14)
+    }
+
+    // MARK: - 列表
+
+    private var list: some View {
+        List {
+            ForEach(activeItems) { item in
+                row(item)
+            }
+
+            if !doneItems.isEmpty {
+                completedHeader
+
+                if showCompleted {
+                    ForEach(doneItems) { item in
+                        row(item)
+                    }
+                }
             }
         }
-        .navigationViewStyle(.stack)
+        .listStyle(.plain)
+        .background(Theme.surface)
+        .environment(\.defaultMinListRowHeight, 0)
     }
 
-    private func circleButton(_ systemName: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 50))
-                .foregroundColor(.blue)
+    private func row(_ item: TodoItem) -> some View {
+        HStack(spacing: 14) {
+            checkCircle(item)
+
+            Text(item.text)
+                .font(.system(size: 16))
+                .foregroundColor(item.done ? .secondary : .primary)
+                .strikethrough(item.done, color: Theme.ring)
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-
-    private func statusRow(ok: Bool, okText: String, failText: String) -> some View {
-        HStack(spacing: 7) {
-            Circle()
-                .fill(ok ? Color.green : Color.red)
-                .frame(width: 8, height: 8)
-            Text(ok ? okText : failText)
-                .font(.footnote.weight(.medium))
-                .foregroundColor(ok ? .green : .red)
+        .padding(.horizontal, hPadding)
+        .padding(.vertical, 14)
+        .contentShape(Rectangle())
+        .onTapGesture { toggle(item) }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Theme.line)
+                .frame(height: 0.5)
+                .padding(.leading, hPadding + 22 + 14)
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                delete(item)
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
         }
     }
 
-    private func update(_ value: Int) {
-        count = value
-        save(value)
+    private func checkCircle(_ item: TodoItem) -> some View {
+        ZStack {
+            if item.done {
+                Circle()
+                    .fill(Theme.accent)
+                    .frame(width: 22, height: 22)
+
+                Image(systemName: "checkmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white)
+            } else {
+                Circle()
+                    .strokeBorder(Theme.ring, lineWidth: 1.5)
+                    .frame(width: 22, height: 22)
+            }
+        }
+        .frame(width: 22, height: 22)
     }
 
-    private func save(_ value: Int) {
-        lastSaveOK = SharedStore.setCount(value)
+    private var completedHeader: some View {
+        HStack(spacing: 6) {
+            Text("已完成")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.secondary)
+
+            Text("\(doneItems.count)")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.secondary.opacity(0.65))
+
+            Spacer()
+
+            Image(systemName: showCompleted ? "chevron.down" : "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.secondary)
+        }
+        .padding(.horizontal, hPadding)
+        .padding(.top, 18)
+        .padding(.bottom, 8)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                showCompleted.toggle()
+            }
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "checkmark.circle")
+                .font(.system(size: 38, weight: .ultraLight))
+                .foregroundColor(Theme.ring)
+
+            Text("还没有待办")
+                .font(.system(size: 15, weight: .medium))
+
+            Text("在下方输入，添加第一件要做的事")
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.bottom, 48)
+    }
+
+    // MARK: - 底部输入
+
+    private var composer: some View {
+        HStack(spacing: 10) {
+            TextField("添加待办…", text: $draft)
+                .font(.system(size: 16))
+                .focused($inputFocused)
+                .submitLabel(.done)
+                .onSubmit(add)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                .background(Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Theme.line, lineWidth: 0.5)
+                )
+                .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 2)
+
+            Button(action: add) {
+                ZStack {
+                    Circle()
+                        .fill(canAdd ? Theme.accent : Theme.ring.opacity(0.35))
+                        .frame(width: 42, height: 42)
+
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                }
+            }
+            .disabled(!canAdd)
+            .accessibilityLabel("添加待办")
+        }
+        .padding(.horizontal, hPadding)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(Theme.page)
+    }
+
+    // MARK: - 撤销条
+
+    @ViewBuilder
+    private var undoBar: some View {
+        if let pending = pendingUndo {
+            HStack(spacing: 14) {
+                Text("已删除「\(short(pending.item.text))」")
+                    .font(.system(size: 13))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                Button("撤销") { undoDelete() }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.9))
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
+            .background(Color(red: 0.169, green: 0.165, blue: 0.161))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: Color.black.opacity(0.18), radius: 16, x: 0, y: 6)
+            .padding(.horizontal, hPadding)
+            .padding(.bottom, 88)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    // MARK: - 行为
+
+    private func add() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+
+        let item = TodoItem(
+            id: UUID().uuidString,
+            text: String(text.prefix(200)),
+            done: false,
+            createdAt: Date().timeIntervalSince1970,
+            doneAt: nil
+        )
+
+        withAnimation(.easeOut(duration: 0.2)) {
+            items.insert(item, at: 0)
+        }
+        draft = ""
+        persist()
+    }
+
+    private func toggle(_ item: TodoItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+            items[index].done.toggle()
+            items[index].doneAt = items[index].done ? Date().timeIntervalSince1970 : nil
+        }
+        persist()
+    }
+
+    private func delete(_ item: TodoItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+
+        let removed = items.remove(at: index)
+        withAnimation(.easeInOut(duration: 0.2)) {
+            pendingUndo = (removed, index)
+        }
+        persist()
+        scheduleUndoDismiss()
+    }
+
+    private func undoDelete() {
+        guard let pending = pendingUndo else { return }
+
+        withAnimation(.easeOut(duration: 0.2)) {
+            let index = min(pending.index, items.count)
+            items.insert(pending.item, at: index)
+            pendingUndo = nil
+        }
+        undoWork?.cancel()
+        persist()
+    }
+
+    private func scheduleUndoDismiss() {
+        undoWork?.cancel()
+        let work = DispatchWorkItem {
+            withAnimation(.easeIn(duration: 0.2)) {
+                pendingUndo = nil
+            }
+        }
+        undoWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+    }
+
+    private func persist() {
+        _ = SharedFiles.save(items: items)
         WidgetCenter.shared.reloadAllTimelines()
-        refresh()
     }
 
-    private func refresh() {
-        appGroupOK = SharedStore.isAppGroupAvailable
-
-        if let snapshot = SharedStore.load() {
-            count = snapshot.count
-            fileStamp = timeString(snapshot.updatedAt)
-        } else {
-            count = 0
-            fileStamp = "--:--:--"
-            lastSaveOK = SharedStore.setCount(0)
-        }
-
-        if let at = SharedStore.lastWidgetPing() {
-            pingStamp = timeString(at)
-        } else {
-            pingStamp = "未收到"
-        }
+    private func reload() {
+        items = SharedFiles.load()?.items ?? []
     }
 
-    private func timeString(_ ts: TimeInterval) -> String {
+    // MARK: - 小工具
+
+    private var dateString: String {
         let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm:ss"
-        return formatter.string(from: Date(timeIntervalSince1970: ts))
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日 EEEE"
+        return formatter.string(from: Date())
+    }
+
+    private func short(_ text: String) -> String {
+        text.count > 12 ? String(text.prefix(12)) + "…" : text
     }
 }
 

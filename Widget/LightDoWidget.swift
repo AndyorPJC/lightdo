@@ -1,26 +1,20 @@
 import WidgetKit
 import SwiftUI
 
-/// 诊断版小组件（v3）。
-///
-/// count 为 nil 表示「读不到共享数据」，而不是「计数是 0」。
-/// 界面上会额外显示：
-///   - v3          版本标记：出现即说明新扩展在跑（不是旧缓存/占位符）
-///   - 容OK/无容器  App Group 容器能否取到
-///   - 文OK/无文件  共享文件能否读到
-///   - pingOK/✗     能否写入共享容器（能写 = 和主 App 是同一个容器）
+/// 只读快照：小组件里只展示未完成的待办。
 struct LightDoEntry: TimelineEntry {
     let date: Date
-    let count: Int?
-    let status: String
-    let stamp: String
+    let items: [TodoItem]
 }
 
 struct LightDoProvider: TimelineProvider {
 
     func placeholder(in context: Context) -> LightDoEntry {
-        // 故意不用 0：如果屏幕上出现「占位」，就说明扩展根本没跑起来
-        LightDoEntry(date: Date(), count: nil, status: "占位", stamp: "--:--")
+        LightDoEntry(date: Date(), items: [
+            TodoItem(id: "p1", text: "买牛奶", done: false, createdAt: 0, doneAt: nil),
+            TodoItem(id: "p2", text: "回复邮件", done: false, createdAt: 0, doneAt: nil),
+            TodoItem(id: "p3", text: "整理桌面", done: false, createdAt: 0, doneAt: nil)
+        ])
     }
 
     func getSnapshot(in context: Context, completion: @escaping (LightDoEntry) -> Void) {
@@ -30,67 +24,104 @@ struct LightDoProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<LightDoEntry>) -> Void) {
         let entry = makeEntry()
 
-        // 兜底刷新：iOS 15 小组件刷新有预算限制（约 40~70 次/天）。
-        // 真正的实时性靠 App 内的 WidgetCenter.reloadAllTimelines() 主动推。
-        let minutes = entry.count == nil ? 5 : 30
-        let next = Calendar.current.date(byAdding: .minute, value: minutes, to: Date())
-            ?? Date().addingTimeInterval(TimeInterval(minutes * 60))
+        // iOS 15 小组件刷新有预算限制（约 40~70 次/天）。
+        // 真正的实时性靠主 App 改动后的 WidgetCenter.reloadAllTimelines() 主动推。
+        let next = Calendar.current.date(byAdding: .minute, value: 30, to: Date())
+            ?? Date().addingTimeInterval(1800)
         completion(Timeline(entries: [entry], policy: .after(next)))
     }
 
     private func makeEntry() -> LightDoEntry {
-        let hasContainer = SharedStore.isAppGroupAvailable
-        let snapshot = SharedStore.load()
-        let pingOK = SharedStore.writeWidgetPing()
-
-        var parts: [String] = []
-        parts.append(hasContainer ? "容OK" : "无容器")
-        parts.append(snapshot == nil ? "无文件" : "文OK")
-        parts.append(pingOK ? "pingOK" : "ping✗")
-
-        let stamp = snapshot.map { Self.timeString($0.updatedAt) } ?? "--:--"
-        return LightDoEntry(
-            date: Date(),
-            count: snapshot?.count,
-            status: parts.joined(separator: " "),
-            stamp: stamp
-        )
-    }
-
-    private static func timeString(_ ts: TimeInterval) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm:ss"
-        return formatter.string(from: Date(timeIntervalSince1970: ts))
+        let all = SharedFiles.load()?.items ?? []
+        let active = all.filter { !$0.done }.sorted { $0.createdAt > $1.createdAt }
+        return LightDoEntry(date: Date(), items: active)
     }
 }
 
 struct LightDoWidgetEntryView: View {
+    @Environment(\.widgetFamily) private var family
     var entry: LightDoEntry
 
-    @Environment(\.widgetFamily) private var family
-
     var body: some View {
-        VStack(spacing: 1) {
-            Text(entry.count.map { String($0) } ?? "—")
-                .font(.system(size: family == .systemSmall ? 40 : 46, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundColor(entry.count == nil ? .orange : .blue)
+        Group {
+            if family == .systemSmall {
+                small
+            } else {
+                medium
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // 小尺寸：剩余数量 + 最近一条
+    private var small: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("\(entry.items.count)")
+                .font(.system(size: 40, weight: .bold, design: .rounded))
+                .foregroundColor(Theme.accent)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
 
-            Text("v3 " + entry.status)
-                .font(.system(size: 8, weight: .medium))
+            Text("项待办")
+                .font(.system(size: 11, weight: .medium))
                 .foregroundColor(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
 
-            if family != .systemSmall {
-                Text(entry.stamp)
-                    .font(.system(size: 8))
+            Spacer(minLength: 0)
+
+            if let first = entry.items.first {
+                Text(first.text)
+                    .font(.system(size: 11))
+                    .lineLimit(1)
+            } else {
+                Text("全部完成")
+                    .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, 2)
+    }
+
+    // 中尺寸：列表
+    private var medium: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("轻待办")
+                    .font(.system(size: 12, weight: .semibold))
+
+                Spacer()
+
+                Text("\(entry.items.count)")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+
+            if entry.items.isEmpty {
+                Text("全部完成")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                Spacer(minLength: 0)
+            } else {
+                ForEach(Array(entry.items.prefix(4))) { item in
+                    HStack(spacing: 8) {
+                        Circle()
+                            .strokeBorder(Theme.ring, lineWidth: 1.2)
+                            .frame(width: 11, height: 11)
+
+                        Text(item.text)
+                            .font(.system(size: 12))
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                if entry.items.count > 4 {
+                    Text("还有 \(entry.items.count - 4) 项")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
     }
 }
 
@@ -102,7 +133,7 @@ struct LightDoWidget: Widget {
             LightDoWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("轻待办")
-        .description("显示 App 里当前的计数。")
+        .description("在桌面查看未完成的待办。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
