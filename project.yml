@@ -1,0 +1,67 @@
+# XcodeGen 工程描述
+# 目的：在没有 Mac 的情况下，由 GitHub Actions 生成 .xcodeproj 并编译。
+# 修改后 push 即可，不要手写/提交 .xcodeproj。
+
+name: LightDo
+
+options:
+  bundleIdPrefix: com.andypjc
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "15.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    TARGETED_DEVICE_FAMILY: "1"        # 仅 iPhone
+    CODE_SIGNING_ALLOWED: "NO"         # 交给 CI 事后用 codesign 注入 entitlements
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_BITCODE: "NO"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SUPPORTS_MACCATALYST: "NO"
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"
+
+targets:
+  LightDo:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.andypjc.lightdo
+        PRODUCT_NAME: LightDo
+        INFOPLIST_FILE: Packaging/App-Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+    dependencies:
+      - target: LightDoWidget
+        embed: true
+
+  LightDoWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.andypjc.lightdo.widget
+        PRODUCT_NAME: LightDoWidget
+        INFOPLIST_FILE: Packaging/Widget-Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        SKIP_INSTALL: "YES"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+
+schemes:
+  LightDo:
+    build:
+      targets:
+        LightDo: all
+    run:
+      config: Debug
+    archive:
+      config: Release

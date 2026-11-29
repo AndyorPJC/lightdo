@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 必须与 SharedStore.appGroup、Widget.entitlements 三处完全一致 -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.andypjc.lightdo</string>
+	</array>
+	<!-- WidgetKit 拒绝加载非沙盒的扩展，显式声明更稳 -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>get-task-allow</key>
+	<false/>
+</dict>
+</plist>
