@@ -25,6 +25,11 @@ struct ContentView: View {
         items.filter { $0.done }.sorted { ($0.doneAt ?? 0) > ($1.doneAt ?? 0) }
     }
 
+    private var progress: Double {
+        guard !items.isEmpty else { return 0 }
+        return Double(doneItems.count) / Double(items.count)
+    }
+
     private var canAdd: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -52,29 +57,66 @@ struct ContentView: View {
     // MARK: - 顶部
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(dateString)
-                .font(.system(size: 12, weight: .medium))
-                .tracking(0.3)
+                .font(.system(size: 13, weight: .medium))
+                .tracking(0.4)
                 .foregroundColor(.secondary)
 
-            HStack(alignment: .firstTextBaseline) {
-                Text("待办")
-                    .font(.system(size: 34, weight: .bold))
-                    .tracking(-0.6)
+            Text("待办")
+                .font(.system(size: 34, weight: .bold))
+                .tracking(-0.6)
+                .padding(.top, 10)
 
-                Spacer()
-
-                if !activeItems.isEmpty {
-                    Text("\(activeItems.count) 项")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
+            if !items.isEmpty {
+                progressCard
+                    .padding(.top, 18)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, hPadding)
-        .padding(.top, 10)
-        .padding(.bottom, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 16)
+    }
+
+    private var progressCard: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .stroke(Theme.line, lineWidth: 3.5)
+
+                Circle()
+                    .trim(from: 0, to: CGFloat(progress))
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+
+                Text("\(Int((progress * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(progress > 0 ? Theme.accent : .secondary)
+            }
+            .frame(width: 46, height: 46)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(activeItems.isEmpty ? "全部完成" : "今日进度")
+                    .font(.system(size: 15, weight: .semibold))
+
+                Text(activeItems.isEmpty
+                     ? "共完成 \(items.count) 项"
+                     : "已完成 \(doneItems.count) · 还剩 \(activeItems.count)")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Theme.line.opacity(0.7), lineWidth: 0.5)
+        )
+        .shadow(color: Color.black.opacity(0.04), radius: 10, x: 0, y: 3)
     }
 
     // MARK: - 列表
@@ -94,9 +136,11 @@ struct ContentView: View {
                     }
                 }
             }
+
+            footerHint
         }
         .listStyle(.plain)
-        .background(Theme.surface)
+        .background(Theme.page)
         .environment(\.defaultMinListRowHeight, 0)
     }
 
@@ -105,23 +149,24 @@ struct ContentView: View {
             checkCircle(item)
 
             Text(item.text)
-                .font(.system(size: 16))
+                .font(.system(size: 16.5))
                 .foregroundColor(item.done ? .secondary : .primary)
                 .strikethrough(item.done, color: Theme.ring)
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, hPadding)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .background(item.done ? Theme.surface.opacity(0.55) : Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Theme.line.opacity(0.7), lineWidth: 0.5)
+        )
+        .shadow(color: Color.black.opacity(0.035), radius: 8, x: 0, y: 2)
         .contentShape(Rectangle())
         .onTapGesture { toggle(item) }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.line)
-                .frame(height: 0.5)
-                .padding(.leading, hPadding + 22 + 14)
-        }
-        .listRowInsets(EdgeInsets())
+        .listRowInsets(EdgeInsets(top: 4, leading: hPadding, bottom: 4, trailing: hPadding))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -138,29 +183,29 @@ struct ContentView: View {
             if item.done {
                 Circle()
                     .fill(Theme.accent)
-                    .frame(width: 22, height: 22)
+                    .frame(width: 23, height: 23)
 
                 Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(.white)
             } else {
                 Circle()
-                    .strokeBorder(Theme.ring, lineWidth: 1.5)
-                    .frame(width: 22, height: 22)
+                    .strokeBorder(Theme.ring, lineWidth: 1.6)
+                    .frame(width: 23, height: 23)
             }
         }
-        .frame(width: 22, height: 22)
+        .frame(width: 23, height: 23)
     }
 
     private var completedHeader: some View {
         HStack(spacing: 6) {
             Text("已完成")
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.secondary)
 
             Text("\(doneItems.count)")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.secondary.opacity(0.65))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(.secondary.opacity(0.6))
 
             Spacer()
 
@@ -168,8 +213,8 @@ struct ContentView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(.secondary)
         }
-        .padding(.horizontal, hPadding)
-        .padding(.top, 18)
+        .padding(.horizontal, 4)
+        .padding(.top, 20)
         .padding(.bottom, 8)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -177,26 +222,45 @@ struct ContentView: View {
                 showCompleted.toggle()
             }
         }
-        .listRowInsets(EdgeInsets())
+        .listRowInsets(EdgeInsets(top: 0, leading: hPadding, bottom: 0, trailing: hPadding))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
     }
 
+    private var footerHint: some View {
+        Text("点圆圈标记完成 · 左滑删除")
+            .font(.system(size: 11.5))
+            .foregroundColor(.secondary.opacity(0.6))
+            .frame(maxWidth: .infinity)
+            .padding(.top, 22)
+            .padding(.bottom, 8)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "checkmark.circle")
-                .font(.system(size: 38, weight: .ultraLight))
-                .foregroundColor(Theme.ring)
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(Theme.accent.opacity(0.08))
+                    .frame(width: 76, height: 76)
+
+                Image(systemName: "checkmark")
+                    .font(.system(size: 30, weight: .light))
+                    .foregroundColor(Theme.accent)
+            }
 
             Text("还没有待办")
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 17, weight: .semibold))
+                .padding(.top, 2)
 
-            Text("在下方输入，添加第一件要做的事")
-                .font(.system(size: 13))
+            Text("在下方添加第一件要做的事")
+                .font(.system(size: 13.5))
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.bottom, 48)
+        .padding(.bottom, 60)
     }
 
     // MARK: - 底部输入
@@ -209,23 +273,23 @@ struct ContentView: View {
                 .submitLabel(.done)
                 .onSubmit(add)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 13)
+                .padding(.vertical, 14)
                 .background(Theme.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
                         .stroke(Theme.line, lineWidth: 0.5)
                 )
-                .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 2)
+                .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 3)
 
             Button(action: add) {
                 ZStack {
                     Circle()
-                        .fill(canAdd ? Theme.accent : Theme.ring.opacity(0.35))
-                        .frame(width: 42, height: 42)
+                        .fill(canAdd ? Theme.accent : Theme.ring.opacity(0.3))
+                        .frame(width: 46, height: 46)
 
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundColor(.white)
                 }
             }
@@ -245,23 +309,23 @@ struct ContentView: View {
         if let pending = pendingUndo {
             HStack(spacing: 14) {
                 Text("已删除「\(short(pending.item.text))」")
-                    .font(.system(size: 13))
+                    .font(.system(size: 13.5))
                     .foregroundColor(.white)
                     .lineLimit(1)
 
                 Spacer(minLength: 8)
 
                 Button("撤销") { undoDelete() }
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.9))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.85))
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 13)
+            .padding(.vertical, 14)
             .background(Color(red: 0.169, green: 0.165, blue: 0.161))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .shadow(color: Color.black.opacity(0.18), radius: 16, x: 0, y: 6)
+            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .shadow(color: Color.black.opacity(0.18), radius: 18, x: 0, y: 8)
             .padding(.horizontal, hPadding)
-            .padding(.bottom, 88)
+            .padding(.bottom, 92)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -280,7 +344,7 @@ struct ContentView: View {
             doneAt: nil
         )
 
-        withAnimation(.easeOut(duration: 0.2)) {
+        withAnimation(.easeOut(duration: 0.22)) {
             items.insert(item, at: 0)
         }
         draft = ""
@@ -290,7 +354,7 @@ struct ContentView: View {
     private func toggle(_ item: TodoItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
 
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
             items[index].done.toggle()
             items[index].doneAt = items[index].done ? Date().timeIntervalSince1970 : nil
         }

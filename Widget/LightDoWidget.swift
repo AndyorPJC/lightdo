@@ -43,85 +43,87 @@ struct LightDoWidgetEntryView: View {
     var entry: LightDoEntry
 
     var body: some View {
-        Group {
-            if family == .systemSmall {
-                small
-            } else {
-                medium
-            }
+        if family == .systemSmall {
+            small
+        } else {
+            medium
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    // 小尺寸：剩余数量 + 最近一条
+    // MARK: - 小尺寸：剩余数量 + 最近一条
+
     private var small: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 0) {
             Text("\(entry.items.count)")
-                .font(.system(size: 40, weight: .bold, design: .rounded))
+                .font(.system(size: 48, weight: .bold, design: .rounded))
                 .foregroundColor(Theme.accent)
-                .minimumScaleFactor(0.5)
+                .minimumScaleFactor(0.6)
                 .lineLimit(1)
 
             Text("项待办")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundColor(.secondary)
+                .padding(.top, 2)
 
             Spacer(minLength: 0)
 
             if let first = entry.items.first {
                 Text(first.text)
-                    .font(.system(size: 11))
-                    .lineLimit(1)
+                    .font(.system(size: 13))
+                    .lineLimit(2)
             } else {
                 Text("全部完成")
-                    .font(.system(size: 11))
+                    .font(.system(size: 13))
                     .foregroundColor(.secondary)
             }
         }
-        .padding(.top, 2)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    // 中尺寸：列表
-    private var medium: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text("轻待办")
-                    .font(.system(size: 12, weight: .semibold))
+    // MARK: - 中尺寸：待办列表
 
-                Spacer()
+    private var medium: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("轻待办")
+                    .font(.system(size: 14, weight: .semibold))
+
+                Spacer(minLength: 8)
 
                 Text("\(entry.items.count)")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.secondary)
             }
 
             if entry.items.isEmpty {
                 Text("全部完成")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13.5))
                     .foregroundColor(.secondary)
+
                 Spacer(minLength: 0)
             } else {
-                ForEach(Array(entry.items.prefix(4))) { item in
-                    HStack(spacing: 8) {
-                        Circle()
-                            .strokeBorder(Theme.ring, lineWidth: 1.2)
-                            .frame(width: 11, height: 11)
+                VStack(alignment: .leading, spacing: 9) {
+                    ForEach(Array(entry.items.prefix(4))) { item in
+                        HStack(spacing: 9) {
+                            Circle()
+                                .strokeBorder(Theme.ring, lineWidth: 1.4)
+                                .frame(width: 13, height: 13)
 
-                        Text(item.text)
-                            .font(.system(size: 12))
-                            .lineLimit(1)
+                            Text(item.text)
+                                .font(.system(size: 13.5))
+                                .lineLimit(1)
+                        }
                     }
                 }
 
                 Spacer(minLength: 0)
-
-                if entry.items.count > 4 {
-                    Text("还有 \(entry.items.count - 4) 项")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
             }
         }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 15)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
