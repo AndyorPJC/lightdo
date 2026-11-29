@@ -19,6 +19,7 @@ enum SharedStore {
     static let appGroup = "group.com.andypjc.lightdo"
 
     private static let fileName = "lightdo-shared.json"
+    private static let pingName = "lightdo-widget-ping.json"
 
     /// App Group 容器地址。返回 nil 说明 entitlement 没生效。
     static var containerURL: URL? {
@@ -32,6 +33,8 @@ enum SharedStore {
     static var fileURL: URL? {
         containerURL?.appendingPathComponent(fileName, isDirectory: false)
     }
+
+    // MARK: - 数据
 
     /// 读取失败返回 nil —— 调用方必须区分「没有数据」和「数据本身就是 0」。
     static func load() -> SharedSnapshot? {
@@ -59,5 +62,34 @@ enum SharedStore {
     @discardableResult
     static func setCount(_ value: Int) -> Bool {
         save(SharedSnapshot(count: value, updatedAt: Date().timeIntervalSince1970))
+    }
+
+    // MARK: - 诊断：小组件心跳
+    //
+    // 小组件每次构建时间线都会往共享容器写一个时间戳。
+    // 只要它能写成功，说明小组件拿到的就是主 App 用的那个容器。
+    // 主 App 把收到的最近一次心跳显示出来，就能判断「小组件活着吗、看到的是哪个容器」。
+
+    static var pingURL: URL? {
+        containerURL?.appendingPathComponent(pingName, isDirectory: false)
+    }
+
+    @discardableResult
+    static func writeWidgetPing() -> Bool {
+        guard let url = pingURL else { return false }
+        let payload: [String: Double] = ["at": Date().timeIntervalSince1970]
+        guard let data = try? JSONEncoder().encode(payload) else { return false }
+        do {
+            try data.write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func lastWidgetPing() -> TimeInterval? {
+        guard let url = pingURL, let data = try? Data(contentsOf: url) else { return nil }
+        let payload = try? JSONDecoder().decode([String: Double].self, from: data)
+        return payload?["at"]
     }
 }
