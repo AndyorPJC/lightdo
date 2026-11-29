@@ -9,7 +9,18 @@
 	</array>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
-	<key>get-task-allow</key>
-	<false/>
+
+	<!--
+	  TrollStore 专用修复（重要）
+	  TrollStore 用 GTA Tracker 的证书做 CoreTrust 绕过签名，iOS 会据此把
+	  扩展的沙盒分配到错误的容器（iOS 15/16 上是 PluginKitPlugin/com.icraze.gtatracker），
+	  结果小组件能加载、但读不到 App Group 里的数据，静默显示 0。
+	  这里显式声明扩展自己的容器 id，必须等于扩展的 bundle identifier。
+
+	  注意：只能加在 .appex 上。主 App 加了这个 entitlement 会失去沙盒。
+	  CI 会用编译产物里真实的 CFBundleIdentifier 覆盖这里的值，保证永远一致。
+	-->
+	<key>com.apple.private.security.container-required</key>
+	<string>com.andypjc.lightdo.widget</string>
 </dict>
 </plist>

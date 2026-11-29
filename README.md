@@ -109,8 +109,43 @@ push 到 `main` 即触发，或在 Actions 页面手动 `Run workflow`。
 |---|---|---|
 | 安装失败 / 闪退 | TrollStore 未装 `ldid` | TrollStore → Settings → `Install ldid` |
 | 小组件库搜不到「轻待办」 | `.appex` 未注册（entitlements 缺失或 plist 有误） | 看 Actions 日志的两段 entitlements；TrollStore 里 `Reload Icon Cache`；重启 |
-| 小组件恒为 0，App 里却是 5 | App Group 未生效 | App 里是否红点？检查三处字符串是否完全一致 |
+| 小组件显示「等待同步」 | 扩展读不到共享容器（App Group 未注入，或 TrollStore 容器错配，见下节） | 确认 Actions 日志里 `.appex` 同时有 `application-groups` 与 `container-required` |
 | 数字不同步 | 刷新预算限制 | 已调 `reloadAllTimelines()`，等 1~2 秒；仍不行就重开 App |
+
+---
+
+## TrollStore 下的一个隐蔽坑：`container-required`
+
+这是本项目踩过最贵的一个坑，记录在此以免重犯。
+
+**现象**：主 App 一切正常（App Group 绿色、计数能改），小组件也能加载和渲染，但读到的永远是 0，且没有任何报错。
+
+**原因**：TrollStore 使用 `com.icraze.gtatracker` 的证书完成 CoreTrust 绕过，并用它为所有二进制签名。iOS 给**扩展**分配沙盒容器时会参考签名证书身份，于是把小组件的容器错分到：
+
+```
+/var/mobile/Containers/Data/PluginKitPlugin/com.icraze.gtatracker   （iOS 15/16）
+/var/mobile/Containers/Data/Application/com.icraze.gtatracker       （iOS 14/17）
+```
+
+小组件因此活在一个「错误的沙盒」里：`containerURL(forSecurityApplicationGroupIdentifier:)` 并不返回 nil，但指向的不是主 App 写入的那个容器，数据读不到，静默落回 0。
+
+**修复**：给 `.appex` 单独加一条 entitlement，声明它自己的容器 id：
+
+```xml
+<key>com.apple.private.security.container-required</key>
+<string>com.andypjc.lightdo.widget</string>
+```
+
+两个关键约束：
+
+1. **只能加在 `.appex` 上**。主 App 加了会失去沙盒。
+2. 值必须**等于扩展的 bundle identifier**。所以 CI 里没有硬编码，而是用编译产物中真实的 `CFBundleIdentifier` 覆盖，并在签名后校验，不一致直接让构建失败。
+
+来源：[opa334/TrollStore#873](https://github.com/opa334/TrollStore/issues/873)（作者本人确认）。
+
+### 为什么同时把存储改成了文件
+
+`UserDefaults(suiteName:)` 在容器不可用时不报错，而是静默回退到本进程私有域——把「容器错了」伪装成「数据是 0」，极难排查。改成直接读写 App Group 容器里的 JSON 文件后，容器或文件不存在都显式返回 nil，界面才能区分「没有数据」和「数据就是 0」。
 
 ---
 

@@ -62,16 +62,40 @@ jobs:
               | xargs -0 -I {} codesign -f -s - --timestamp=none {}
           fi
 
-          # 2) 再签小组件扩展：必须带 App Group + sandbox，
-          #    否则扩展不会被注册，小组件会「静默消失」（无报错、加不到桌面）
+          # 2) 再签小组件扩展
+          #    必须带 App Group + sandbox，否则扩展不会被注册（小组件静默消失）。
+          #    还必须带 container-required = 扩展自己的 bundle id：
+          #    TrollStore 用 GTA Tracker 的证书签名，不指定的话 iOS 会把扩展的
+          #    沙盒分配到 PluginKitPlugin/com.icraze.gtatracker，
+          #    结果是小组件能加载、但读不到共享数据（静默显示 0）。
           EXTS=$(find "Payload/LightDo.app/PlugIns" -maxdepth 1 -name "*.appex" 2>/dev/null || true)
           if [ -z "$EXTS" ]; then
             echo "::error::没有找到 .appex，小组件不会出现在桌面"
             exit 1
           fi
+
           for ext in $EXTS; do
             echo "Signing $ext"
-            codesign -f -s - --timestamp=none --entitlements Packaging/Widget.entitlements "$ext"
+
+            # 用编译产物里真实的 bundle id 覆盖，保证 entitlements 永远与产物一致
+            WIDGET_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$ext/Info.plist")
+            ENT="$RUNNER_TEMP/widget.entitlements"
+            cp Packaging/Widget.entitlements "$ENT"
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.private.security.container-required" "$ENT" >/dev/null 2>&1 || true
+            /usr/libexec/PlistBuddy -c "Add :com.apple.private.security.container-required string $WIDGET_ID" "$ENT"
+            echo "container-required = $WIDGET_ID"
+
+            codesign -f -s - --timestamp=none --entitlements "$ENT" "$ext"
+
+            # 校验注入结果：这些项缺一个都会静默失败，所以让构建直接报错
+            codesign -d --entitlements :- "$ext" > "$RUNNER_TEMP/appex-ent.plist" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Print :com.apple.security.application-groups:0" "$RUNNER_TEMP/appex-ent.plist" >/dev/null 2>&1 \
+              || { echo "::error::.appex 缺少 application-groups"; exit 1; }
+            GOT_ID=$(/usr/libexec/PlistBuddy -c "Print :com.apple.private.security.container-required" "$RUNNER_TEMP/appex-ent.plist" 2>/dev/null || echo "")
+            if [ "$GOT_ID" != "$WIDGET_ID" ]; then
+              echo "::error::container-required 注入失败（期望 $WIDGET_ID，实际 '$GOT_ID'）"
+              exit 1
+            fi
           done
 
           # 3) 最后签主 App（会封印已签名的嵌套代码）
