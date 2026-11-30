@@ -72,6 +72,9 @@ struct ContentView: View {
                 progressCard
                     .padding(.top, 18)
             }
+
+            tipView
+                .padding(.top, 14)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, hPadding)
@@ -112,11 +115,23 @@ struct ContentView: View {
         .padding(14)
         .background(Theme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Theme.line.opacity(0.7), lineWidth: 0.5)
-        )
-        .shadow(color: Color.black.opacity(0.04), radius: 10, x: 0, y: 3)
+        .shadow(color: Color.black.opacity(0.07), radius: 14, x: 0, y: 6)
+        .shadow(color: Color.black.opacity(0.04), radius: 2, x: 0, y: 1)
+    }
+
+    private var tipView: some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 11, weight: .medium))
+                .padding(.top, 2)
+
+            Text(DailyContent.tip())
+                .font(.system(size: 12.5))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundColor(.secondary)
+        .padding(.horizontal, 2)
     }
 
     // MARK: - 列表
@@ -124,7 +139,7 @@ struct ContentView: View {
     private var list: some View {
         List {
             ForEach(activeItems) { item in
-                row(item)
+                activeRow(item)
             }
 
             if !doneItems.isEmpty {
@@ -132,7 +147,7 @@ struct ContentView: View {
 
                 if showCompleted {
                     ForEach(doneItems) { item in
-                        row(item)
+                        completedRow(item)
                     }
                 }
             }
@@ -144,29 +159,57 @@ struct ContentView: View {
         .environment(\.defaultMinListRowHeight, 0)
     }
 
-    private func row(_ item: TodoItem) -> some View {
+    private func activeRow(_ item: TodoItem) -> some View {
         HStack(spacing: 14) {
             checkCircle(item)
 
             Text(item.text)
                 .font(.system(size: 16.5))
-                .foregroundColor(item.done ? .secondary : .primary)
-                .strikethrough(item.done, color: Theme.ring)
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 16)
-        .background(item.done ? Theme.surface.opacity(0.55) : Theme.surface)
+        .background(Theme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Theme.line.opacity(0.7), lineWidth: 0.5)
-        )
-        .shadow(color: Color.black.opacity(0.035), radius: 8, x: 0, y: 2)
+        .shadow(color: Color.black.opacity(0.07), radius: 12, x: 0, y: 5)
+        .shadow(color: Color.black.opacity(0.04), radius: 2, x: 0, y: 1)
         .contentShape(Rectangle())
         .onTapGesture { toggle(item) }
         .listRowInsets(EdgeInsets(top: 4, leading: hPadding, bottom: 4, trailing: hPadding))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                delete(item)
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
+        }
+    }
+
+    /// 已完成：去掉卡片，用发丝线分隔，视觉上主动下沉
+    private func completedRow(_ item: TodoItem) -> some View {
+        HStack(spacing: 14) {
+            checkCircle(item)
+
+            Text(item.text)
+                .font(.system(size: 15.5))
+                .foregroundColor(.secondary)
+                .strikethrough(true, color: Theme.ring)
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
+        .onTapGesture { toggle(item) }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Theme.line)
+                .frame(height: 0.5)
+                .padding(.leading, 37)
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: hPadding, bottom: 0, trailing: hPadding))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -276,11 +319,8 @@ struct ContentView: View {
                 .padding(.vertical, 14)
                 .background(Theme.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .stroke(Theme.line, lineWidth: 0.5)
-                )
-                .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 3)
+                .shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: 4)
+                .shadow(color: Color.black.opacity(0.03), radius: 2, x: 0, y: 1)
 
             Button(action: add) {
                 ZStack {

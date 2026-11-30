@@ -34,4 +34,11 @@ enum Theme {
             ? UIColor(red: 0.478, green: 0.471, blue: 0.463, alpha: 1)
             : UIColor(red: 0.784, green: 0.776, blue: 0.765, alpha: 1)
     })
+
+    // MARK: - 小组件专用
+
+    /// 小组件底色是每日变化的浅色，文字固定用这套深色，保证对比度。
+    static let ink = Color(red: 0.122, green: 0.165, blue: 0.216)          // #1F2A37
+    static let inkSecondary = Color(red: 0.357, green: 0.400, blue: 0.459) // #5B6675
+    static let inkLine = Color(red: 0.165, green: 0.220, blue: 0.290, opacity: 0.12)
 }

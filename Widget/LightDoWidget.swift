@@ -43,78 +43,78 @@ struct LightDoWidgetEntryView: View {
     var entry: LightDoEntry
 
     var body: some View {
-        if family == .systemSmall {
-            small
-        } else {
-            medium
+        Group {
+            if family == .systemSmall {
+                small
+            } else {
+                medium
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(DailyContent.widgetBackground())
     }
 
-    // MARK: - 小尺寸：剩余数量 + 最近一条
+    // MARK: - 小尺寸
 
     private var small: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(entry.items.count)")
-                .font(.system(size: 48, weight: .bold, design: .rounded))
-                .foregroundColor(Theme.accent)
+                .font(.system(size: 46, weight: .bold, design: .rounded))
+                .foregroundColor(Theme.ink)
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
 
             Text("项待办")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundColor(.secondary)
-                .padding(.top, 2)
+                .foregroundColor(Theme.inkSecondary)
+                .padding(.top, 1)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
 
-            if let first = entry.items.first {
-                Text(first.text)
-                    .font(.system(size: 13))
-                    .lineLimit(2)
-            } else {
+            if entry.items.isEmpty {
                 Text("全部完成")
                     .font(.system(size: 13))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(Theme.inkSecondary)
+            } else {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(Array(entry.items.prefix(2))) { item in
+                        row(item, size: 13)
+                    }
+                }
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    // MARK: - 中尺寸：待办列表
+    // MARK: - 中尺寸
 
     private var medium: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("轻待办")
-                    .font(.system(size: 14, weight: .semibold))
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("待办")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.inkSecondary)
 
                 Spacer(minLength: 8)
 
                 Text("\(entry.items.count)")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .foregroundColor(Theme.ink)
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
             }
 
             if entry.items.isEmpty {
                 Text("全部完成")
-                    .font(.system(size: 13.5))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 14))
+                    .foregroundColor(Theme.inkSecondary)
 
                 Spacer(minLength: 0)
             } else {
-                VStack(alignment: .leading, spacing: 9) {
-                    ForEach(Array(entry.items.prefix(4))) { item in
-                        HStack(spacing: 9) {
-                            Circle()
-                                .strokeBorder(Theme.ring, lineWidth: 1.4)
-                                .frame(width: 13, height: 13)
-
-                            Text(item.text)
-                                .font(.system(size: 13.5))
-                                .lineLimit(1)
-                        }
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(entry.items.prefix(3))) { item in
+                        row(item, size: 14)
                     }
                 }
 
@@ -122,8 +122,20 @@ struct LightDoWidgetEntryView: View {
             }
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 15)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.vertical, 14)
+    }
+
+    private func row(_ item: TodoItem, size: CGFloat) -> some View {
+        HStack(spacing: 9) {
+            Circle()
+                .strokeBorder(Theme.inkSecondary.opacity(0.45), lineWidth: 1.4)
+                .frame(width: 13, height: 13)
+
+            Text(item.text)
+                .font(.system(size: size))
+                .foregroundColor(Theme.ink)
+                .lineLimit(1)
+        }
     }
 }
 
